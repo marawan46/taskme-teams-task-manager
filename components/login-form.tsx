@@ -16,11 +16,16 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { Spinner } from "./ui/spinner";
 
+const DEMO_EMAIL = "marawan@example.com";
+const DEMO_PASSWORD = "password123";
+
 export function LoginForm({
      className,
      ...props
 }: React.ComponentProps<"form">) {
      const router = useRouter();
+     const [email, setEmail] = useState("");
+     const [password, setPassword] = useState("");
      const [socialError, setSocialError] = useState<string | null>(null);
      const initialState: FormState = {
           error: null,
@@ -46,6 +51,11 @@ export function LoginForm({
           }
      };
 
+     const handleFillDemo = () => {
+          setEmail(DEMO_EMAIL);
+          setPassword(DEMO_PASSWORD);
+     };
+
      return (
           <form
                action={formAction}
@@ -61,6 +71,26 @@ export function LoginForm({
                               Enter your email below to login to your account
                          </p>
                     </div>
+
+                    <div className="rounded-lg border border-border bg-muted/50 p-3 text-xs space-y-1.5">
+                         <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-foreground">
+                                   Demo Credentials
+                              </span>
+                              <button
+                                   type="button"
+                                   onClick={handleFillDemo}
+                                   className="font-medium text-primary hover:underline cursor-pointer"
+                              >
+                                   Auto-fill
+                              </button>
+                         </div>
+                         <div className="text-muted-foreground space-y-0.5 font-mono">
+                              <p>Email: {DEMO_EMAIL}</p>
+                              <p>Password: {DEMO_PASSWORD}</p>
+                         </div>
+                    </div>
+
                     <Field>
                          <FieldLabel htmlFor="email">Email</FieldLabel>
                          <Input
@@ -68,6 +98,8 @@ export function LoginForm({
                               type="email"
                               name="email"
                               placeholder="m@example.com"
+                              value={email}
+                              onChange={(e) => setEmail(e.target.value)}
                               required
                          />
                     </Field>
@@ -87,6 +119,8 @@ export function LoginForm({
                               id="password"
                               type="password"
                               name="password"
+                              value={password}
+                              onChange={(e) => setPassword(e.target.value)}
                               required
                          />
                     </Field>

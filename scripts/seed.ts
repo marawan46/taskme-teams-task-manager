@@ -1,31 +1,64 @@
 import "dotenv/config";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/prisma";
 import { membersRepository } from "@/lib/features/members";
 import { milestoneService } from "@/lib/features/milestones";
 import { permissionService } from "@/lib/features/permissions";
 import { personalTaskService } from "@/lib/features/personal-tasks";
+import { profilesRepository } from "@/lib/features/profiles";
 import { projectService } from "@/lib/features/projects";
 import { taskService } from "@/lib/features/tasks";
 import { ProjectRole, TaskStatus } from "@prisma/client";
+import { betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+
+const DEMO_EMAIL = "marawan@example.com";
+const DEMO_PASSWORD = "password123";
+
+// Standalone Better Auth instance without nextCookies() so it runs outside Next.js request scope
+const seedAuth = betterAuth({
+     database: prismaAdapter(prisma, { provider: "postgresql" }),
+     secret: process.env.BETTER_AUTH_SECRET || "seed-secret-placeholder-32-chars!!",
+     emailAndPassword: {
+          enabled: true,
+          minPasswordLength: 6,
+     },
+     advanced: {
+          database: {
+               generateId: "uuid",
+          },
+     },
+});
 
 function daysFromNow(days: number): Date {
      return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 }
 
-async function createUser(email: string, password: string, name: string) {
+async function ensureUser(email: string, password: string, name: string) {
      const existing = await prisma.user.findUnique({ where: { email } });
      if (existing) {
+          await profilesRepository.ensureExists({
+               id: existing.id,
+               email: existing.email,
+               full_name: existing.name,
+               avatar_url: existing.image ?? null,
+          });
           return existing;
      }
 
-     const result = await auth.api.signUpEmail({
+     const result = await seedAuth.api.signUpEmail({
           body: { email, password, name },
      });
 
      if (!result?.user) {
           throw new Error(`Failed to create user ${email}`);
      }
+
+     await profilesRepository.ensureExists({
+          id: result.user.id,
+          email: result.user.email,
+          full_name: result.user.name,
+          avatar_url: result.user.image ?? null,
+     });
 
      return result.user;
 }
@@ -51,22 +84,32 @@ async function addMemberWithPermissions(
 }
 
 async function main() {
-     console.log("Seeding database for Marawan Walied...\n");
+     console.log("Seeding database...\n");
 
-     const marawan = await createUser(
-          "marawan@example.com",
-          "password123",
+     const marawan = await ensureUser(
+          DEMO_EMAIL,
+          DEMO_PASSWORD,
           "Marawan Walied",
      );
-     const owner = await createUser(
+     const owner = await ensureUser(
           "owner@example.com",
-          "password123",
+          DEMO_PASSWORD,
           "Alice Owner",
      );
+
+     // Idempotency check: skip creating sample data if already seeded
+     const existingProjects = await projectService.getProjects(marawan.id);
+     if (existingProjects.length > 0) {
+          console.log(
+               `Demo user (${DEMO_EMAIL}) already has ${existingProjects.length} project(s). Skipping sample data creation.`,
+          );
+          return;
+     }
 
      // --- Project 1: Marawan is OWNER ---
      const project1 = await projectService.createProject(marawan.id, {
           name: "Website Redesign",
+          description: "Modernize the marketing site and dashboard experience.",
           due_date: daysFromNow(30),
      });
      const milestone1 = await milestoneService.createMilestone(marawan.id, {
@@ -129,6 +172,7 @@ async function main() {
      // --- Project 2: Marawan is COLLABORATOR ---
      const project2 = await projectService.createProject(owner.id, {
           name: "Mobile App MVP",
+          description: "First cross-platform mobile release for task tracking.",
           due_date: daysFromNow(45),
      });
      await addMemberWithPermissions(
@@ -174,6 +218,7 @@ async function main() {
      // --- Project 3: Marawan is MANAGER ---
      const project3 = await projectService.createProject(owner.id, {
           name: "API Integration",
+          description: "Connect authentication, webhooks, and external services.",
           due_date: daysFromNow(30),
      });
      await addMemberWithPermissions(
@@ -260,7 +305,11 @@ async function main() {
      });
 
      console.log("--- Seed complete ---");
-     console.log("  Users: marawan@example.com, owner@example.com (password: password123)");
+     console.log(`  Demo User: ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+     console.log(`  Second User: owner@example.com / ${DEMO_PASSWORD}`);
+     console.log(
+          "  Seeded: 3 projects (Owner, Collaborator, Manager), 4 tasks, 7 subtasks, 5 personal tasks",
+     );
 }
 
 main()
