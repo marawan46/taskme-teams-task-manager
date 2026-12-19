@@ -1,0 +1,288 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ProjectRole {
+  OWNER
+  MANAGER
+  COLLABORATOR
+
+  @@map("project_role")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+
+  @@map("invitation_status")
+}
+
+enum ProjectPermission {
+  UPDATE_PROJECT    @map("update:project")
+  DELETE_PROJECT    @map("delete:project")
+  INVITE_MEMBERS    @map("invite:members")
+  REMOVE_MEMBERS    @map("remove:members")
+  UPDATE_MEMBERS    @map("update:members")
+  READ_MILESTONES   @map("read:milestones")
+  ADD_MILESTONES    @map("add:milestones")
+  UPDATE_MILESTONES @map("update:milestones")
+  DELETE_MILESTONES @map("delete:milestones")
+  READ_TASKS        @map("read:tasks")
+  ADD_TASKS         @map("add:tasks")
+  UPDATE_TASKS      @map("update:tasks")
+  DELETE_TASKS      @map("delete:tasks")
+  APPROVE_TASKS     @map("approve:tasks")
+
+  @@map("project_permission")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  UNDER_REVIEW
+  DONE
+
+  @@map("task_status")
+}
+
+// ============================================================
+// Better Auth Core Models
+// ============================================================
+
+model User {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions Session[]
+  accounts Account[]
+  profile  Profile?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id") @db.Uuid
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ============================================================
+// Domain Models
+// ============================================================
+
+model Profile {
+  id         String  @id @db.Uuid
+  full_name  String?
+  email      String? @unique
+  avatar_url String?
+
+  user                User                      @relation(fields: [id], references: [id], onDelete: Cascade)
+  created_projects    Project[]                 @relation("ProjectCreator")
+  project_members     ProjectMember[]
+  granted_permissions ProjectMemberPermission[] @relation("PermissionGranter")
+  sent_invitations    ProjectInvitation[]       @relation("InvitationSender")
+  created_milestones  Milestone[]               @relation("MilestoneCreator")
+  assigned_tasks      Task[]                    @relation("TaskAssignee")
+  created_tasks       Task[]                    @relation("TaskCreator")
+  my_tasks            MyTask[]
+  my_task_groups      MyTaskGroup[]
+
+  @@map("profiles")
+}
+
+model Project {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String?
+  due_date    DateTime  @db.Timestamptz(6)
+  created_by  String    @db.Uuid
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  creator             Profile             @relation("ProjectCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  project_members     ProjectMember[]
+  project_invitations ProjectInvitation[]
+  milestones          Milestone[]
+  tasks               Task[]
+
+  @@map("projects")
+}
+
+model ProjectMember {
+  project_id String      @db.Uuid
+  user_id    String      @db.Uuid
+  role       ProjectRole @default(COLLABORATOR)
+  role_tag   String?
+  joined_at  DateTime?   @default(now()) @db.Timestamptz(6)
+
+  projects    Project                   @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  profiles    Profile                   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  permissions ProjectMemberPermission[]
+
+  @@id([project_id, user_id])
+  @@map("project_members")
+}
+
+model ProjectMemberPermission {
+  project_id String            @db.Uuid
+  user_id    String            @db.Uuid
+  permission ProjectPermission
+  granted_by String            @db.Uuid
+  granted_at DateTime?         @default(now()) @db.Timestamptz(6)
+
+  member  ProjectMember @relation(fields: [project_id, user_id], references: [project_id, user_id], onDelete: Cascade)
+  granter Profile       @relation("PermissionGranter", fields: [granted_by], references: [id])
+
+  @@id([project_id, user_id, permission])
+  @@map("project_member_permissions")
+}
+
+model ProjectInvitation {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id  String           @db.Uuid
+  email       String
+  role        ProjectRole      @default(COLLABORATOR)
+  role_tag    String?          @default("member")
+  invited_by  String           @db.Uuid
+  token_hash  String           @unique(map: "project_invitations_token_hash_idx")
+  status      InvitationStatus @default(PENDING)
+  expires_at  DateTime         @default(dbgenerated("(now() + '7 days'::interval)")) @db.Timestamptz(6)
+  created_at  DateTime?        @default(now()) @db.Timestamptz(6)
+  accepted_at DateTime?        @db.Timestamptz(6)
+
+  projects Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  inviter  Profile @relation("InvitationSender", fields: [invited_by], references: [id])
+
+  @@map("project_invitations")
+}
+
+model Milestone {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id  String    @db.Uuid
+  created_by  String    @db.Uuid
+  title       String
+  description String?
+  due_date    DateTime  @db.Timestamptz(6)
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  projects Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  creator  Profile @relation("MilestoneCreator", fields: [created_by], references: [id])
+  tasks    Task[]
+
+  @@map("milestones")
+}
+
+model Task {
+  id                  String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  project_id          String     @db.Uuid
+  parent_task_id      String?    @db.Uuid
+  parent_milestone_id String     @db.Uuid
+  assigned_to         String     @db.Uuid
+  created_by          String     @db.Uuid
+  title               String
+  priority            Int        @default(0) @db.SmallInt
+  description         String?
+  status              TaskStatus @default(TODO)
+  due_date            DateTime   @db.Timestamptz(6)
+  created_at          DateTime?  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  projects         Project   @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  parent_task      Task?     @relation("SubTasks", fields: [parent_task_id], references: [id], onDelete: SetNull)
+  sub_tasks        Task[]    @relation("SubTasks")
+  parent_milestone Milestone @relation(fields: [parent_milestone_id], references: [id], onDelete: Cascade)
+  assigned_profile Profile   @relation("TaskAssignee", fields: [assigned_to], references: [id])
+  creator          Profile   @relation("TaskCreator", fields: [created_by], references: [id])
+
+  @@map("tasks")
+}
+
+model MyTaskGroup {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String    @db.Uuid
+  name       String
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  profiles Profile  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  my_tasks MyTask[]
+
+  @@index([user_id], map: "my_task_groups_user_id_idx")
+  @@map("my_task_groups")
+}
+
+model MyTask {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String    @db.Uuid
+  group_id    String    @db.Uuid
+  name        String
+  description String?
+  content     String?
+  priority    Int       @default(0) @db.SmallInt
+  completed   Boolean   @default(false)
+  due_date    DateTime  @db.Timestamptz(6)
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime? @default(now()) @updatedAt @db.Timestamptz(6)
+
+  profiles       Profile     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  my_task_groups MyTaskGroup @relation(fields: [group_id], references: [id], onDelete: Cascade)
+
+  @@index([group_id], map: "my_tasks_group_id_idx")
+  @@map("my_tasks")
+}

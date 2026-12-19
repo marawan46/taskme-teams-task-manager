@@ -1,0 +1,187 @@
+import { EditMemberDialog } from "@/components/projects/edit-member-dialog";
+import { InvitationsList } from "@/components/projects/invitations-list";
+import { InviteMemberDialog } from "@/components/projects/invite-member-dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+     Breadcrumb,
+     BreadcrumbItem,
+     BreadcrumbLink,
+     BreadcrumbList,
+     BreadcrumbPage,
+     BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { getCurrentUser } from "@/lib/auth/session";
+import { invitationService } from "@/lib/features/invitations";
+import { getInitials } from "@/lib/helpers";
+import type { ProjectInvitation, ProjectRole } from "@/types/index.types";
+import { notFound, redirect } from "next/navigation";
+
+type MemberRow = {
+     user_id: string;
+     role: ProjectRole;
+     role_tag: string | null;
+     profiles: {
+          full_name: string | null;
+          avatar_url: string | null;
+     } | null;
+};
+
+const roleStyles: Record<string, string> = {
+     OWNER: "bg-primary/10 text-primary border-primary/20",
+     MANAGER: "bg-purple-100 text-purple-700 border-purple-200",
+     COLLABORATOR: "bg-muted text-muted-foreground border-border",
+};
+
+export default async function ProjectMembersPage({
+     params,
+}: {
+     params: Promise<{ projectId: string }>;
+}) {
+     const { projectId } = await params;
+     const user = await getCurrentUser();
+
+     if (!user) {
+          redirect("/login");
+     }
+
+     const pageData = await invitationService.getProjectMembersPageData(
+          user.id,
+          user.email,
+          projectId,
+     );
+
+     if (!pageData) {
+          notFound();
+     }
+
+     const { project, permissions, inviterNames } = pageData;
+     const members = pageData.members as unknown as MemberRow[];
+     const invitations = pageData.invitations as unknown as ProjectInvitation[];
+
+     return (
+          <div className="flex bg-primary-foreground min-h-screen flex-col p-8">
+               <div className="mb-8">
+                    <Breadcrumb>
+                         <BreadcrumbList>
+                              <BreadcrumbItem>
+                                   <BreadcrumbLink href="/dashboard">
+                                        Dashboard
+                                   </BreadcrumbLink>
+                              </BreadcrumbItem>
+                              <BreadcrumbSeparator />
+                              <BreadcrumbItem>
+                                   <BreadcrumbLink href="/projects">
+                                        Projects
+                                   </BreadcrumbLink>
+                              </BreadcrumbItem>
+                              <BreadcrumbSeparator />
+                              <BreadcrumbItem>
+                                   <BreadcrumbLink
+                                        href={`/projects/${projectId}`}
+                                   >
+                                        {project.name}
+                                   </BreadcrumbLink>
+                              </BreadcrumbItem>
+                              <BreadcrumbSeparator />
+                              <BreadcrumbItem>
+                                   <BreadcrumbPage>Members</BreadcrumbPage>
+                              </BreadcrumbItem>
+                         </BreadcrumbList>
+                    </Breadcrumb>
+
+                    <div className="flex justify-between items-end mt-4 mb-8">
+                         <div>
+                              <h1 className="text-4xl font-extrabold tracking-tight text-foreground font-heading">
+                                   Members
+                              </h1>
+                              <p className="text-sm text-muted-foreground mt-1">
+                                   Manage who has access to this project.
+                              </p>
+                         </div>
+                         <InviteMemberDialog projectId={projectId} />
+                    </div>
+               </div>
+
+               <div className="space-y-10">
+                    <section className="space-y-4">
+                         <h2 className="text-lg font-heading font-bold text-foreground">
+                              Current Members ({members.length})
+                         </h2>
+                         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                              {members.map((member: MemberRow) => (
+                                   <li
+                                        key={member.user_id}
+                                        className="flex items-center gap-4 px-5 py-4"
+                                   >
+                                        <Avatar size="sm">
+                                             <AvatarImage
+                                                  src={
+                                                       member.profiles
+                                                            ?.avatar_url ??
+                                                       undefined
+                                                  }
+                                                  alt={
+                                                       member.profiles
+                                                            ?.full_name ?? ""
+                                                  }
+                                             />
+                                             <AvatarFallback>
+                                                  {getInitials(
+                                                       member.profiles
+                                                            ?.full_name ?? null,
+                                                  )}
+                                             </AvatarFallback>
+                                        </Avatar>
+                                        <div className="min-w-0 flex-1">
+                                             <p className="truncate text-sm font-medium text-foreground">
+                                                  {member.profiles?.full_name ??
+                                                       "Unnamed member"}
+                                             </p>
+                                             {member.role_tag && (
+                                                  <p className="text-xs text-muted-foreground truncate">
+                                                       {member.role_tag}
+                                                  </p>
+                                             )}
+                                        </div>
+                                        <span
+                                             className={
+                                                  "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider " +
+                                                  (roleStyles[member.role] ??
+                                                       "")
+                                             }
+                                        >
+                                             {member.role}
+                                        </span>
+                                        <EditMemberDialog
+                                             member={{
+                                                  user_id: member.user_id,
+                                                  role: member.role,
+                                                  role_tag: member.role_tag,
+                                                  full_name:
+                                                       member.profiles
+                                                            ?.full_name ?? null,
+                                                  avatar_url:
+                                                       member.profiles
+                                                            ?.avatar_url ?? null,
+                                             }}
+                                             projectId={projectId}
+                                        />
+                                   </li>
+                              ))}
+                         </ul>
+                    </section>
+                    {permissions.includes("invite:members") && (
+                         <section className="space-y-4">
+                              <h2 className="text-lg font-heading font-bold text-foreground">
+                                   Invitations ({invitations.length})
+                              </h2>
+                              <InvitationsList
+                                   invitations={invitations}
+                                   inviterNames={inviterNames}
+                              />
+                         </section>
+                    )}
+               </div>
+          </div>
+     );
+}
