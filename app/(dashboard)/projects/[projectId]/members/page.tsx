@@ -10,18 +10,15 @@ import {
      BreadcrumbPage,
      BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { getInitials } from "@/lib/helpers";
+import { getCurrentUser } from "@/lib/auth/session";
 import { invitationService } from "@/lib/features/invitations";
-import type { Database } from "@/types/database.types";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { getInitials } from "@/lib/helpers";
+import type { ProjectInvitation, ProjectRole } from "@/types/index.types";
 import { notFound, redirect } from "next/navigation";
-
-type Invitation = Database["public"]["Tables"]["project_invitations"]["Row"];
 
 type MemberRow = {
      user_id: string;
-     role: Database["public"]["Enums"]["project_role"];
+     role: ProjectRole;
      role_tag: string | null;
      profiles: {
           full_name: string | null;
@@ -41,12 +38,7 @@ export default async function ProjectMembersPage({
      params: Promise<{ projectId: string }>;
 }) {
      const { projectId } = await params;
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           redirect("/login");
@@ -64,7 +56,7 @@ export default async function ProjectMembersPage({
 
      const { project, permissions, inviterNames } = pageData;
      const members = pageData.members as unknown as MemberRow[];
-     const invitations = pageData.invitations as unknown as Invitation[];
+     const invitations = pageData.invitations as unknown as ProjectInvitation[];
 
      return (
           <div className="flex bg-primary-foreground min-h-screen flex-col p-8">

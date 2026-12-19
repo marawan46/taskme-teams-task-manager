@@ -1,10 +1,9 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/auth/session";
 import { taskService } from "@/lib/features/tasks";
 import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 import { z } from "zod";
 
 const CreateTaskSchema = z.object({
@@ -81,11 +80,7 @@ export async function createTask(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -120,12 +115,7 @@ export async function updateTask(
      }
 
      const { id, ...updateData } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -160,12 +150,7 @@ export async function transitionTask(
      }
 
      const { id, status } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -200,12 +185,7 @@ export async function deleteTask(
      }
 
      const { id } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {

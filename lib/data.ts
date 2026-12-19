@@ -1,15 +1,11 @@
+import { getCurrentUser } from "@/lib/auth/session";
 import { personalTaskService } from "@/lib/features/personal-tasks";
 import { projectService } from "@/lib/features/projects";
 import { taskService } from "@/lib/features/tasks";
 import { ApiResponse, type MyTask, type Task } from "@/types/index.types";
-import { SupabaseClient } from "@supabase/supabase-js";
 
-export const fetchProjects = async (
-     supabaseClient: SupabaseClient,
-): Promise<ApiResponse> => {
-     const {
-          data: { user },
-     } = await supabaseClient.auth.getUser();
+export const fetchProjects = async (): Promise<ApiResponse> => {
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -46,12 +42,11 @@ export type ProjectTaskRow = Task & {
      profiles: { full_name: string | null; avatar_url: string | null } | null;
 };
 
-export async function fetchProjectTasks(
-     supabase: SupabaseClient,
-): Promise<{ data: ProjectTaskRow[] | null; error: string | null }> {
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+export async function fetchProjectTasks(): Promise<{
+     data: ProjectTaskRow[] | null;
+     error: string | null;
+}> {
+     const user = await getCurrentUser();
 
      if (!user) {
           return { data: [], error: null };
@@ -69,12 +64,11 @@ export async function fetchProjectTasks(
      }
 }
 
-export async function fetchMyTasks(
-     supabase: SupabaseClient,
-): Promise<{ data: MyTask[] | null; error: string | null }> {
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+export async function fetchMyTasks(): Promise<{
+     data: MyTask[] | null;
+     error: string | null;
+}> {
+     const user = await getCurrentUser();
 
      if (!user) {
           return { data: [], error: null };

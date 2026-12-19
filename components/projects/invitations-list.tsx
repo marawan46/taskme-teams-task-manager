@@ -1,9 +1,7 @@
 import { MailIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Database } from "@/types/database.types";
+import type { ProjectInvitation as Invitation } from "@/types/index.types";
 import { getInitials } from "@/lib/helpers";
-
-type Invitation = Database["public"]["Tables"]["project_invitations"]["Row"];
 
 const statusStyles: Record<Invitation["status"], string> = {
 	PENDING: "bg-amber-100 text-amber-700 border-amber-200",

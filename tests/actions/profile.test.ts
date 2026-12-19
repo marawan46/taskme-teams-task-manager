@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { updateProfile, updatePassword } from "@/lib/actions/profile";
 
 vi.mock("next/headers", () => ({
+     headers: vi.fn().mockResolvedValue(new Headers()),
      cookies: vi.fn().mockResolvedValue({
           getAll: vi.fn().mockReturnValue([]),
           set: vi.fn(),

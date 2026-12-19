@@ -1,11 +1,10 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/auth/session";
 import { invitationService } from "@/lib/features/invitations";
 import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { z } from "zod";
 
 export type InvitationRole = "manager" | "collaborator";
@@ -41,11 +40,7 @@ export async function inviteMember(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -72,11 +67,7 @@ export async function inviteMember(
 export async function getProjectInvitations(
      projectId: string,
 ): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -99,11 +90,7 @@ export async function getProjectInvitations(
 }
 
 export async function acceptInvitation(token: string): Promise<AcceptResult> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      try {
           const result = await invitationService.acceptInvitation(user, token);

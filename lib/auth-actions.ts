@@ -1,8 +1,8 @@
 "use server";
 
-import { profilesRepository } from "@/lib/features/profiles";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { auth } from "@/lib/auth";
+import { APIError } from "better-auth/api";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 export type FormState = {
@@ -10,38 +10,39 @@ export type FormState = {
      success: boolean;
 };
 
-export async function login(prevState: FormState, formData: FormData) {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
+export async function login(
+     prevState: FormState,
+     formData: FormData,
+): Promise<FormState> {
+     const email = (formData.get("email") as string)?.trim();
+     const password = formData.get("password") as string;
 
-     const data = {
-          email: formData.get("email") as string,
-          password: formData.get("password") as string,
-     };
-
-     const { data: authData, error } =
-          await supabase.auth.signInWithPassword(data);
-
-     if (error) {
+     if (!email || !password) {
           return {
-               error: error.message,
+               error: "Email and password are required",
                success: false,
           };
      }
 
-     if (authData.user) {
-          await profilesRepository.ensureExists({
-               id: authData.user.id,
-               email: authData.user.email,
-               full_name:
-                    (authData.user.user_metadata?.full_name as
-                         | string
-                         | undefined) ?? null,
-               avatar_url:
-                    (authData.user.user_metadata?.avatar_url as
-                         | string
-                         | undefined) ?? null,
+     try {
+          await auth.api.signInEmail({
+               body: {
+                    email,
+                    password,
+               },
+               headers: await headers(),
           });
+     } catch (err) {
+          const message =
+               err instanceof APIError
+                    ? err.message
+                    : err instanceof Error
+                      ? err.message
+                      : "Invalid email or password";
+          return {
+               error: message,
+               success: false,
+          };
      }
 
      return {
@@ -50,43 +51,52 @@ export async function login(prevState: FormState, formData: FormData) {
      };
 }
 
-export async function signup(prevState: FormState, formData: FormData) {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     await new Promise((resolve) => setTimeout(resolve, 2000)); // Simulate a delay of 2 seconds
+export async function signup(
+     prevState: FormState,
+     formData: FormData,
+): Promise<FormState> {
+     const firstName = ((formData.get("first-name") as string) ?? "").trim();
+     const lastName = ((formData.get("last-name") as string) ?? "").trim();
+     const fullName = `${firstName} ${lastName}`.trim();
+     const email = ((formData.get("email") as string) ?? "").trim();
+     const password = (formData.get("password") as string) ?? "";
+     const confirmPassword =
+          (formData.get("confirm-password") as string) ?? "";
 
-     const firstName = formData.get("first-name") as string;
-     const lastName = formData.get("last-name") as string;
-     const fullName = `${firstName} ${lastName}`;
-     const email = formData.get("email") as string;
-
-     const data = {
-          email,
-          password: formData.get("password") as string,
-          options: {
-               data: {
-                    full_name: fullName,
-                    email,
-               },
-          },
-     };
-
-     const { data: authData, error } = await supabase.auth.signUp(data);
-
-     if (error) {
+     if (!fullName || !email || !password) {
           return {
-               error: error.message,
+               error: "All fields are required",
                success: false,
           };
      }
 
-     if (authData.user) {
-          await profilesRepository.ensureExists({
-               id: authData.user.id,
-               email: authData.user.email ?? email,
-               full_name: fullName,
-               avatar_url: null,
+     if (confirmPassword && password !== confirmPassword) {
+          return {
+               error: "Passwords do not match",
+               success: false,
+          };
+     }
+
+     try {
+          await auth.api.signUpEmail({
+               body: {
+                    email,
+                    password,
+                    name: fullName,
+               },
+               headers: await headers(),
           });
+     } catch (err) {
+          const message =
+               err instanceof APIError
+                    ? err.message
+                    : err instanceof Error
+                      ? err.message
+                      : "Failed to create account";
+          return {
+               error: message,
+               success: false,
+          };
      }
 
      return {
@@ -96,35 +106,14 @@ export async function signup(prevState: FormState, formData: FormData) {
 }
 
 export async function signout() {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const { error } = await supabase.auth.signOut();
-     if (error) {
-          console.log(error);
+     try {
+          await auth.api.signOut({
+               headers: await headers(),
+          });
+     } catch (err) {
+          console.error("Sign out error:", err);
           redirect("/error");
      }
 
-     redirect("/logout");
-}
-
-export async function signInWithGoogle() {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const { data, error } = await supabase.auth.signInWithOAuth({
-          provider: "google",
-          options: {
-               redirectTo: "http://localhost:3000/auth/callback",
-               queryParams: {
-                    access_type: "offline",
-                    prompt: "consent",
-               },
-          },
-     });
-
-     if (error) {
-          console.log(error);
-          redirect("/error");
-     }
-
-     redirect(data.url);
+     redirect("/login");
 }

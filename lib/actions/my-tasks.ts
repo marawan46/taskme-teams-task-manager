@@ -1,11 +1,10 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/auth/session";
 import { personalTaskService } from "@/lib/features/personal-tasks";
 import { taskService } from "@/lib/features/tasks";
 import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 import { z } from "zod";
 
 const CreateMyTaskSchema = z.object({
@@ -75,11 +74,7 @@ const DeleteMyTaskSchema = z.object({
 });
 
 export async function getMyTasks(): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -96,11 +91,7 @@ export async function getMyTasks(): Promise<ApiResponse> {
 }
 
 export async function getAssignedTasks(): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -132,11 +123,7 @@ export async function createMyTask(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -171,12 +158,7 @@ export async function updateMyTask(
      }
 
      const { id, ...updateData } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -211,12 +193,7 @@ export async function deleteMyTask(
      }
 
      const { id } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -235,11 +212,7 @@ export async function deleteMyTask(
 }
 
 export async function getMyTaskGroups(): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -274,12 +247,7 @@ export async function createMyTaskGroup(
      }
 
      const { name } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -314,12 +282,7 @@ export async function updateMyTaskGroup(
      }
 
      const { id, name } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -354,12 +317,7 @@ export async function deleteMyTaskGroup(
      }
 
      const { id } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {

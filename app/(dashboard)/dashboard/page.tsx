@@ -4,24 +4,23 @@ import { ProjectTaskList } from "@/components/dashboard/project-task-list";
 import { PrivateTaskList } from "@/components/dashboard/private-task-list";
 import { UpcomingDeadlines } from "@/components/dashboard/upcoming-deadlines";
 import { TaskProgress } from "@/components/dashboard/task-progress";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { getCurrentUser } from "@/lib/auth/session";
 import { fetchProjectTasks, fetchMyTasks } from "@/lib/data";
 import { computeDashboardStats } from "@/lib/dashboard-stats";
+import { redirect } from "next/navigation";
 
 export default async function Page() {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login");
+  }
 
   const [
     { data: tasks, error: tasksError },
     { data: myTasks, error: myTasksError },
   ] = await Promise.all([
-    fetchProjectTasks(supabase),
-    fetchMyTasks(supabase),
+    fetchProjectTasks(),
+    fetchMyTasks(),
   ]);
 
   if (tasksError) {
@@ -36,7 +35,7 @@ export default async function Page() {
   return (
     <div className="flex min-h-screen flex-col bg-primary-foreground p-8">
       <div className="mb-8">
-        <DashboardGreeting userName={user?.user_metadata?.full_name.split(" ")[0]} />
+        <DashboardGreeting userName={user.name?.split(" ")[0]} />
       </div>
 
       <div className="mb-8">

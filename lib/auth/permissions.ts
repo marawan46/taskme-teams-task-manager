@@ -1,14 +1,8 @@
+import { getCurrentUser } from "@/lib/auth/session";
 import { permissionService } from "@/lib/features/permissions";
-import { SupabaseClient } from "@supabase/supabase-js";
 
-export async function getUserPermissions(
-     supabase: SupabaseClient,
-     projectId: string,
-): Promise<string[]> {
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
-
+export async function getUserPermissions(projectId: string): Promise<string[]> {
+     const user = await getCurrentUser();
      if (!user) return [];
 
      return permissionService.getUserPermissionStrings(user.id, projectId);

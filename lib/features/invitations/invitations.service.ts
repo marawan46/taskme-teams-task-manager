@@ -136,15 +136,12 @@ export const invitationService = {
                };
           }
 
-          const verifiedEmail =
-               user.email && user.email_confirmed_at
-                    ? user.email.toLowerCase()
-                    : null;
-          if (!verifiedEmail) {
+          const normalizedUserEmail = user.email?.trim().toLowerCase() ?? null;
+          if (!normalizedUserEmail) {
                return {
                     ok: false,
-                    code: "email_verification_required",
-                    message: "verified email is required",
+                    code: "email_required",
+                    message: "an email address is required to accept invitations",
                     invitation: null,
                };
           }
@@ -184,11 +181,11 @@ export const invitationService = {
                     };
                }
 
-               if (verifiedEmail !== invitation.email.toLowerCase()) {
+               if (normalizedUserEmail !== invitation.email.toLowerCase()) {
                     return {
                          ok: false,
                          code: "wrong_account",
-                         message: "invitation was sent to a different verified email",
+                         message: "invitation was sent to a different email address",
                          invitation: null,
                     };
                }

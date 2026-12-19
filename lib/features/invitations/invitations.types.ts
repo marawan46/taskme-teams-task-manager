@@ -28,7 +28,7 @@ export interface CreateInvitationRecordInput {
 export interface AuthenticatedInvitationUser {
      id: string;
      email?: string | null;
-     email_confirmed_at?: string | null;
+     emailVerified?: boolean;
 }
 
 export interface AcceptInvitationResult {
@@ -39,4 +39,3 @@ export interface AcceptInvitationResult {
 }
 
 export type { InvitationStatus, ProjectRole };
-
