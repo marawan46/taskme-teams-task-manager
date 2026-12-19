@@ -2,23 +2,25 @@
 # Team Task Manager
 
 Stack:
-- Next.js 15
-- Supabase
+- Next.js 16
+- Supabase (Auth) + PostgreSQL
+- Prisma ORM
 - TypeScript
 
 Architecture:
-- Authorization is enforced by RLS.
-- has_permission() is the central permission function.
-- Server Actions are the only backend layer.
-- No service layer.
-- Database functions are used only for security-sensitive state transitions.
+- Feature-Based Clean Architecture: Server Actions -> Feature Services -> Feature Repositories -> Prisma ORM.
+- Each feature lives in `lib/features/<feature>/` containing `<feature>.types.ts`, `<feature>.repository.ts`, `<feature>.service.ts`, and `index.ts`.
+- Authorization, domain rules, and multi-step state transitions are enforced in the Service layer (`lib/features/*/*.service.ts`).
+- `permissionService` (`lib/features/permissions/permissions.service.ts`) is the central permission module.
+- Repositories (`lib/features/*/*.repository.ts`) contain pure Prisma queries and accept an optional transaction client (`DbClient`).
+- Server Actions (`lib/actions/*`) are thin controllers that validate input with Zod, resolve the authenticated user via Supabase Auth, and delegate to Feature Services.
 
 Testing:
-- tests/db for SQL, RLS and functions.
+- tests/features for Service & Repository domain logic.
 - tests/actions for Server Actions.
 
 Rules:
-- Never bypass RLS.
-- Use Zod for validation.
-- Don't duplicate permission logic in Server Actions.
+- Use Zod for input validation in Server Actions.
+- Keep all business logic, permission checks, and transactions (`prisma.$transaction`) inside Feature Services.
+- Keep all Prisma queries inside Feature Repositories.
 <!-- END:nextjs-agent-rules -->

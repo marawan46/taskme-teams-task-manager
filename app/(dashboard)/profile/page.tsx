@@ -1,6 +1,11 @@
-import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
-import { createClient } from "@/utils/supabase/server";
+import { ProfileForm } from "@/components/profile/profile-form";
+import { ProfileHeader } from "@/components/profile/profile-header";
+import {
+     ProfileProjects,
+     type MemberProjectItem,
+} from "@/components/profile/profile-projects";
+import { ProfileStats } from "@/components/profile/profile-stats";
+import { SecurityForm } from "@/components/profile/security-form";
 import {
      Breadcrumb,
      BreadcrumbItem,
@@ -9,19 +14,16 @@ import {
      BreadcrumbPage,
      BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { ProfileHeader } from "@/components/profile/profile-header";
-import { ProfileForm } from "@/components/profile/profile-form";
-import { SecurityForm } from "@/components/profile/security-form";
-import { ProfileStats } from "@/components/profile/profile-stats";
-import {
-     ProfileProjects,
-     type MemberProjectItem,
-} from "@/components/profile/profile-projects";
+import { profileService } from "@/lib/features/profiles";
 import type { Profile } from "@/types/index.types";
+import { createClient } from "@/utils/supabase/server";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 export const metadata = {
      title: "User Profile | TaskMe",
-     description: "Manage your personal profile, credentials, and project roles.",
+     description:
+          "Manage your personal profile, credentials, and project roles.",
 };
 
 export default async function ProfilePage() {
@@ -36,50 +38,16 @@ export default async function ProfilePage() {
           redirect("/login");
      }
 
-     const [
-          { data: profile },
-          { data: rawMemberships },
-          { data: assignedTasks },
-          { data: personalTasks },
-     ] = await Promise.all([
-          supabase
-               .from("profiles")
-               .select("*")
-               .eq("id", user.id)
-               .maybeSingle(),
-          supabase
-               .from("project_members")
-               .select(`
-                    role,
-                    role_tag,
-                    joined_at,
-                    projects (
-                         id,
-                         name,
-                         description,
-                         due_date
-                    )
-               `)
-               .eq("user_id", user.id),
-          supabase
-               .from("tasks")
-               .select("id, status")
-               .eq("assigned_to", user.id),
-          supabase
-               .from("my_tasks")
-               .select("id, status")
-               .eq("user_id", user.id),
-     ]);
+     const {
+          profile,
+          memberships: rawMemberships,
+          assignedTasksCount,
+          completedAssignedCount,
+          personalTasksCount,
+     } = await profileService.getProfilePageData(user.id);
 
-     const memberships = (rawMemberships as unknown as MemberProjectItem[]) ?? [];
-     const assignedList = assignedTasks ?? [];
-     const personalList = personalTasks ?? [];
-
-     const assignedTasksCount = assignedList.length;
-     const completedAssignedCount = assignedList.filter(
-          (t) => t.status === "DONE",
-     ).length;
-     const personalTasksCount = personalList.length;
+     const memberships =
+          (rawMemberships as unknown as MemberProjectItem[]) ?? [];
 
      return (
           <div className="flex bg-primary-foreground min-h-screen flex-col p-6 md:p-8 space-y-8">

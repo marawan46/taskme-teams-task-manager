@@ -1,5 +1,8 @@
 "use server";
 
+import { personalTaskService } from "@/lib/features/personal-tasks";
+import { taskService } from "@/lib/features/tasks";
+import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
@@ -74,7 +77,6 @@ const DeleteMyTaskSchema = z.object({
 export async function getMyTasks(): Promise<ApiResponse> {
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -90,34 +92,12 @@ export async function getMyTasks(): Promise<ApiResponse> {
           };
      }
 
-     const { data, error } = await supabase
-          .from("my_tasks")
-          .select("*")
-          .order("completed", { ascending: true })
-          .order("due_date", { ascending: true });
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() => personalTaskService.getMyTasks(user.id));
 }
 
 export async function getAssignedTasks(): Promise<ApiResponse> {
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -133,34 +113,7 @@ export async function getAssignedTasks(): Promise<ApiResponse> {
           };
      }
 
-     const { data, error } = await supabase
-          .from("tasks")
-          .select(
-               `
-               *,
-               projects ( name ),
-               assigned_profile:assigned_to ( full_name, avatar_url )
-          `,
-          )
-          .eq("assigned_to", user.id)
-          .order("due_date", { ascending: true });
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() => taskService.getAssignedTasks(user.id));
 }
 
 export async function createMyTask(
@@ -179,74 +132,26 @@ export async function createMyTask(
           };
      }
 
-      const { name, description, priority, due_date, group_id } =
-           validation.data;
+     const cookieStore = await cookies();
+     const supabase = createClient(cookieStore);
+     const {
+          data: { user },
+     } = await supabase.auth.getUser();
 
-      const cookieStore = await cookies();
-      const supabase = createClient(cookieStore);
-
-      const {
-           data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-           return {
-                data: null,
-                status: "error",
-                error: {
-                     code: 401,
-                     message: "Authentication required",
-                },
-           };
-      }
-
-      const { data: group } = await supabase
-           .from("my_task_groups")
-           .select("id")
-           .eq("id", group_id)
-           .eq("user_id", user.id)
-           .maybeSingle();
-
-      if (!group) {
-           return {
-                data: null,
-                status: "error",
-                error: {
-                     code: 400,
-                     message: "Task group not found",
-                },
-           };
-      }
-
-      const { data, error } = await supabase
-           .from("my_tasks")
-           .insert({
-                user_id: user.id,
-                name,
-                description: description || null,
-                priority,
-                due_date: due_date.toISOString(),
-                group_id,
-           })
-           .select()
-           .single();
-
-     if (error) {
+     if (!user) {
           return {
                data: null,
                status: "error",
                error: {
-                    code: 400,
-                    message: error.message,
+                    code: 401,
+                    message: "Authentication required",
                },
           };
      }
 
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.createMyTask(user.id, validation.data),
+     );
 }
 
 export async function updateMyTask(
@@ -265,87 +170,28 @@ export async function updateMyTask(
           };
      }
 
-      const { id, ...updateData } = validation.data;
+     const { id, ...updateData } = validation.data;
 
-      const cookieStore = await cookies();
-      const supabase = createClient(cookieStore);
+     const cookieStore = await cookies();
+     const supabase = createClient(cookieStore);
+     const {
+          data: { user },
+     } = await supabase.auth.getUser();
 
-      const {
-           data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-           return {
-                data: null,
-                status: "error",
-                error: {
-                     code: 401,
-                     message: "Authentication required",
-                },
-           };
-      }
-
-      if (updateData.group_id) {
-           const { data: group } = await supabase
-                .from("my_task_groups")
-                .select("id")
-                .eq("id", updateData.group_id)
-                .eq("user_id", user.id)
-                .maybeSingle();
-
-           if (!group) {
-                return {
-                     data: null,
-                     status: "error",
-                     error: {
-                          code: 400,
-                          message: "Task group not found",
-                     },
-                };
-           }
-      }
-
-      const { data, error } = await supabase
-           .from("my_tasks")
-           .update({
-                ...(updateData.name !== undefined && { name: updateData.name }),
-                ...(updateData.description !== undefined && {
-                     description: updateData.description,
-                }),
-                ...(updateData.priority !== undefined && {
-                     priority: updateData.priority,
-                }),
-                ...(updateData.due_date !== undefined && {
-                     due_date: updateData.due_date.toISOString(),
-                }),
-                ...(updateData.group_id !== undefined && {
-                     group_id: updateData.group_id,
-                }),
-                ...(updateData.completed !== undefined && {
-                     completed: updateData.completed,
-                }),
-                updated_at: new Date().toISOString(),
-           })
-           .eq("id", id)
-           .select()
-           .single();
-
-     if (error) {
+     if (!user) {
           return {
                data: null,
                status: "error",
                error: {
-                    code: 400,
-                    message: error.message,
+                    code: 401,
+                    message: "Authentication required",
                },
           };
      }
 
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.updateMyTask(user.id, id, updateData),
+     );
 }
 
 export async function deleteMyTask(
@@ -368,7 +214,6 @@ export async function deleteMyTask(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -384,30 +229,14 @@ export async function deleteMyTask(
           };
      }
 
-     const { error } = await supabase.from("my_tasks").delete().eq("id", id);
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-      return {
-           status: "success",
-           data: null,
-           error: null,
-      };
+     return executeServiceAction(() =>
+          personalTaskService.deleteMyTask(user.id, id),
+     );
 }
 
 export async function getMyTaskGroups(): Promise<ApiResponse> {
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -423,27 +252,9 @@ export async function getMyTaskGroups(): Promise<ApiResponse> {
           };
      }
 
-     const { data, error } = await supabase
-          .from("my_task_groups")
-          .select("*")
-          .order("created_at", { ascending: true });
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.getMyTaskGroups(user.id),
+     );
 }
 
 export async function createMyTaskGroup(
@@ -466,7 +277,6 @@ export async function createMyTaskGroup(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -482,28 +292,9 @@ export async function createMyTaskGroup(
           };
      }
 
-     const { data, error } = await supabase
-          .from("my_task_groups")
-          .insert({ user_id: user.id, name })
-          .select()
-          .single();
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.createMyTaskGroup(user.id, name),
+     );
 }
 
 export async function updateMyTaskGroup(
@@ -526,7 +317,6 @@ export async function updateMyTaskGroup(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -542,29 +332,9 @@ export async function updateMyTaskGroup(
           };
      }
 
-     const { data, error } = await supabase
-          .from("my_task_groups")
-          .update({ name, updated_at: new Date().toISOString() })
-          .eq("id", id)
-          .select()
-          .single();
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.updateMyTaskGroup(user.id, id, name),
+     );
 }
 
 export async function deleteMyTaskGroup(
@@ -587,7 +357,6 @@ export async function deleteMyTaskGroup(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -603,25 +372,7 @@ export async function deleteMyTaskGroup(
           };
      }
 
-     const { error } = await supabase
-          .from("my_task_groups")
-          .delete()
-          .eq("id", id);
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          status: "success",
-          data: null,
-          error: null,
-     };
+     return executeServiceAction(() =>
+          personalTaskService.deleteMyTaskGroup(user.id, id),
+     );
 }

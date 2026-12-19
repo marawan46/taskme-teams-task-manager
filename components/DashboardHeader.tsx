@@ -1,8 +1,9 @@
+import { profileService } from "@/lib/features/profiles";
+import { createClient } from "@/utils/supabase/server";
+import { cookies } from "next/headers";
 import { NavUser } from "./nav-user";
 import { NotificationDropdown } from "./notification-dropdown";
 import { SidebarTrigger } from "./ui/sidebar";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 
 export default async function DashboardHeader() {
      const cookieStore = await cookies();
@@ -12,15 +13,9 @@ export default async function DashboardHeader() {
           data: { user },
      } = await supabase.auth.getUser();
 
-     let profile = null;
-     if (user) {
-          const { data } = await supabase
-               .from("profiles")
-               .select("*")
-               .eq("id", user.id)
-               .maybeSingle();
-          profile = data;
-     }
+     const profile = user
+          ? await profileService.getProfileById(user.id)
+          : null;
 
      const fullName =
           profile?.full_name ??

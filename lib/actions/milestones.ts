@@ -1,5 +1,7 @@
 "use server";
 
+import { milestoneService } from "@/lib/features/milestones";
+import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
@@ -37,11 +39,8 @@ export async function createMilestone(
           };
      }
 
-     const { project_id, title, description, due_date } = validation.data;
-
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -57,32 +56,7 @@ export async function createMilestone(
           };
      }
 
-     const { data, error } = await supabase
-          .from("milestones")
-          .insert({
-               title,
-               description: description || null,
-               due_date: due_date.toISOString(),
-               project_id,
-               created_by: user.id,
-          })
-          .select()
-          .single();
-
-     if (error) {
-          return {
-               status: "error",
-               data: null,
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          milestoneService.createMilestone(user.id, validation.data),
+     );
 }
