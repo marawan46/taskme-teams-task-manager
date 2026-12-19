@@ -1,17 +1,12 @@
 import type { ProjectTaskRow } from "@/lib/data";
 import { ProjectTaskItem } from "./ui/project-task-item";
 import { ProjectTaskListSkeleton } from "./ui/project-task-list-skeleton";
-import { cookies } from "next/headers";
-import { createClient } from "@/utils/supabase/server";
 
 interface ProjectTaskListProps {
   tasks?: ProjectTaskRow[] | null;
 }
 
 export async function ProjectTaskList({ tasks }: ProjectTaskListProps) {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  
   if (tasks == null) {
     return <ProjectTaskListSkeleton />;
   }

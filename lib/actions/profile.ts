@@ -1,10 +1,12 @@
 "use server";
 
+import { auth } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth/session";
 import { profileService } from "@/lib/features/profiles";
 import type { ApiResponse } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
+import { APIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { z } from "zod";
 
 const UpdateProfileSchema = z.object({
@@ -22,6 +24,7 @@ const UpdateProfileSchema = z.object({
 });
 
 const UpdatePasswordSchema = z.object({
+     currentPassword: z.string().optional(),
      password: z
           .string()
           .min(6, "Password must be at least 6 characters")
@@ -46,12 +49,7 @@ export async function updateProfile(
      }
 
      const { full_name, avatar_url } = validation.data;
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -70,12 +68,13 @@ export async function updateProfile(
                avatar_url: avatar_url || null,
           });
 
-          // Keep auth.users metadata in sync
-          await supabase.auth.updateUser({
-               data: {
-                    full_name,
-                    avatar_url: avatar_url || null,
+          // Keep Better Auth user record & cached session in sync
+          await auth.api.updateUser({
+               body: {
+                    name: full_name,
+                    image: avatar_url || "",
                },
+               headers: await headers(),
           });
 
           revalidatePath("/profile");
@@ -118,12 +117,7 @@ export async function updatePassword(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -136,24 +130,45 @@ export async function updatePassword(
           };
      }
 
-     const { error } = await supabase.auth.updateUser({
-          password: validation.data.password,
-     });
+     try {
+          const reqHeaders = await headers();
+          if (validation.data.currentPassword) {
+               await auth.api.changePassword({
+                    body: {
+                         currentPassword: validation.data.currentPassword,
+                         newPassword: validation.data.password,
+                         revokeOtherSessions: false,
+                    },
+                    headers: reqHeaders,
+               });
+          } else {
+               await auth.api.setPassword({
+                    body: {
+                         newPassword: validation.data.password,
+                    },
+                    headers: reqHeaders,
+               });
+          }
 
-     if (error) {
+          return {
+               status: "success",
+               data: { message: "Password updated successfully" },
+               error: null,
+          };
+     } catch (err) {
+          const message =
+               err instanceof APIError
+                    ? err.message
+                    : err instanceof Error
+                      ? err.message
+                      : "Failed to update password";
           return {
                status: "error",
                data: null,
                error: {
                     code: 400,
-                    message: error.message,
+                    message,
                },
           };
      }
-
-     return {
-          status: "success",
-          data: { message: "Password updated successfully" },
-          error: null,
-     };
 }

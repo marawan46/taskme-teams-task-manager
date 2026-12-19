@@ -14,10 +14,9 @@ import {
      BreadcrumbPage,
      BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+import { getCurrentUser } from "@/lib/auth/session";
 import { profileService } from "@/lib/features/profiles";
 import type { Profile } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export const metadata = {
@@ -27,12 +26,7 @@ export const metadata = {
 };
 
 export default async function ProfilePage() {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           redirect("/login");
@@ -48,6 +42,11 @@ export default async function ProfilePage() {
 
      const memberships =
           (rawMemberships as unknown as MemberProjectItem[]) ?? [];
+
+     const createdAt =
+          user.createdAt instanceof Date
+               ? user.createdAt.toISOString()
+               : String(user.createdAt);
 
      return (
           <div className="flex bg-primary-foreground min-h-screen flex-col p-6 md:p-8 space-y-8">
@@ -72,7 +71,7 @@ export default async function ProfilePage() {
                <ProfileHeader
                     profile={profile as Profile | null}
                     email={profile?.email || user.email || ""}
-                    createdAt={user.created_at}
+                    createdAt={createdAt}
                />
 
                {/* Workspace Statistics */}

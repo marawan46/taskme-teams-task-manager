@@ -10,6 +10,7 @@ import { CheckCircle2, AlertCircle, KeyRound } from "lucide-react";
 
 export function SecurityForm() {
      const [isPending, startTransition] = useTransition();
+     const [currentPassword, setCurrentPassword] = useState("");
      const [password, setPassword] = useState("");
      const [confirmPassword, setConfirmPassword] = useState("");
      const [statusMessage, setStatusMessage] = useState<{
@@ -38,7 +39,10 @@ export function SecurityForm() {
           }
 
           startTransition(async () => {
-               const res = await updatePassword({ password });
+               const res = await updatePassword({
+                    currentPassword: currentPassword || undefined,
+                    password,
+               });
 
                if (res.status === "error") {
                     setStatusMessage({
@@ -50,6 +54,7 @@ export function SecurityForm() {
                          type: "success",
                          text: "Password changed successfully!",
                     });
+                    setCurrentPassword("");
                     setPassword("");
                     setConfirmPassword("");
                }
@@ -91,6 +96,20 @@ export function SecurityForm() {
 
                <form onSubmit={handleSubmit} className="space-y-4">
                     <FieldGroup className="space-y-4">
+                         <Field>
+                              <FieldLabel htmlFor="current_password" className="text-sm font-medium">
+                                   Current Password
+                              </FieldLabel>
+                              <Input
+                                   id="current_password"
+                                   type="password"
+                                   placeholder="•••••••• (leave blank if signed up via Google)"
+                                   value={currentPassword}
+                                   onChange={(e) => setCurrentPassword(e.target.value)}
+                                   className="h-10"
+                              />
+                         </Field>
+
                          <Field>
                               <FieldLabel htmlFor="new_password" className="text-sm font-medium">
                                    New Password

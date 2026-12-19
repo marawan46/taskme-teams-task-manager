@@ -24,8 +24,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { UsersIcon } from "lucide-react";
 import { InviteMemberDialog } from "@/components/projects/invite-member-dialog";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { getCurrentUser } from "@/lib/auth/session";
 
 export default async function ProjectDetailPage({
      params,
@@ -39,11 +38,7 @@ export default async function ProjectDetailPage({
           notFound();
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
      const currentUserId = user?.id ?? null;
 
      const {

@@ -1,225 +1,273 @@
-import {
-  createAuthenticatedUser,
-  createProjectAs,
-  addMemberToProject,
-  createMilestoneAs,
-  type AuthenticatedUser,
-} from "../tests/utils/helpers";
+import "dotenv/config";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db/prisma";
+import { membersRepository } from "@/lib/features/members";
+import { milestoneService } from "@/lib/features/milestones";
+import { permissionService } from "@/lib/features/permissions";
+import { personalTaskService } from "@/lib/features/personal-tasks";
+import { projectService } from "@/lib/features/projects";
+import { taskService } from "@/lib/features/tasks";
+import { ProjectRole, TaskStatus } from "@prisma/client";
 
 function daysFromNow(days: number): Date {
-  return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+     return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 }
 
-async function createMyTaskGroup(user: AuthenticatedUser, name: string) {
-  const { data, error } = await user.client
-    .from("my_task_groups")
-    .insert({ name, user_id: user.id })
-    .select()
-    .single();
+async function createUser(email: string, password: string, name: string) {
+     const existing = await prisma.user.findUnique({ where: { email } });
+     if (existing) {
+          return existing;
+     }
 
-  if (error) throw error;
-  console.log(`    Created private task group: ${name}`);
-  return data!;
+     const result = await auth.api.signUpEmail({
+          body: { email, password, name },
+     });
+
+     if (!result?.user) {
+          throw new Error(`Failed to create user ${email}`);
+     }
+
+     return result.user;
 }
 
-async function createMyTask(
-  user: AuthenticatedUser,
-  groupId: string,
-  name: string,
-  overrides: Record<string, unknown> = {},
+async function addMemberWithPermissions(
+     projectId: string,
+     userId: string,
+     role: ProjectRole,
 ) {
-  const { data, error } = await user.client
-    .from("my_tasks")
-    .insert({
-      name,
-      user_id: user.id,
-      group_id: groupId,
-      due_date: daysFromNow(14).toISOString(),
-      ...overrides,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  console.log(`      Created private task: ${name}`);
-  return data!;
-}
-
-async function createSubtask(
-  user: AuthenticatedUser,
-  projectId: string,
-  milestoneId: string,
-  parentTaskId: string,
-  title: string,
-  overrides: Record<string, unknown> = {},
-) {
-  const { data, error } = await user.client
-    .from("tasks")
-    .insert({
-      project_id: projectId,
-      created_by: user.id,
-      assigned_to: user.id,
-      parent_milestone_id: milestoneId,
-      parent_task_id: parentTaskId,
-      title,
-      status: "TODO",
-      priority: 0,
-      due_date: daysFromNow(7).toISOString(),
-      ...overrides,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  console.log(`        Subtask: ${title}`);
-  return data!;
-}
-
-async function insertTask(
-  user: AuthenticatedUser,
-  projectId: string,
-  milestoneId: string,
-  title: string,
-  overrides: Record<string, unknown> = {},
-) {
-  const { data, error } = await user.client
-    .from("tasks")
-    .insert({
-      project_id: projectId,
-      created_by: user.id,
-      assigned_to: user.id,
-      parent_milestone_id: milestoneId,
-      title,
-      status: "TODO",
-      priority: 0,
-      due_date: daysFromNow(14).toISOString(),
-      ...overrides,
-    })
-    .select()
-    .single();
-
-  if (error) throw error;
-  console.log(`    Task: ${title}`);
-  return data!;
+     await prisma.$transaction(async (tx) => {
+          await membersRepository.addMember(
+               { project_id: projectId, user_id: userId, role },
+               tx,
+          );
+          await permissionService.applyDefaultPermissionsForRole(
+               projectId,
+               userId,
+               role,
+               { clearExisting: false },
+               tx,
+          );
+     });
 }
 
 async function main() {
-  console.log("Seeding database for Marawan Walied...\n");
+     console.log("Seeding database for Marawan Walied...\n");
 
-  // --- Users ---
-  console.log("Creating users...");
-  const marawan = await createAuthenticatedUser(
-    "marawan@example.com",
-    "password123",
-    "Marawan Walied",
-  );
-  const owner = await createAuthenticatedUser(
-    "owner@example.com",
-    "password123",
-    "Alice Owner",
-  );
+     const marawan = await createUser(
+          "marawan@example.com",
+          "password123",
+          "Marawan Walied",
+     );
+     const owner = await createUser(
+          "owner@example.com",
+          "password123",
+          "Alice Owner",
+     );
 
-  // --- Project 1: Marawan is OWNER (created by him) ---
-  console.log("\nCreating project: Website Redesign (Marawan as owner)...");
-  const { data: project1 } = await createProjectAs(marawan, "Website Redesign");
-  if (!project1) throw new Error("Failed to create project 1");
+     // --- Project 1: Marawan is OWNER ---
+     const project1 = await projectService.createProject(marawan.id, {
+          name: "Website Redesign",
+          due_date: daysFromNow(30),
+     });
+     const milestone1 = await milestoneService.createMilestone(marawan.id, {
+          project_id: project1.id,
+          title: "Design Phase",
+          due_date: daysFromNow(20),
+     });
 
-  const { data: milestone1 } = await createMilestoneAs(marawan, project1.id, "Design Phase");
-  if (!milestone1) throw new Error("Failed to create milestone 1");
+     const task1 = await taskService.createTask(marawan.id, {
+          project_id: project1.id,
+          parent_milestone_id: milestone1.id,
+          assigned_to: marawan.id,
+          title: "Create wireframes",
+          description: "Design wireframes for all pages",
+          status: TaskStatus.TODO,
+          priority: 2,
+          due_date: daysFromNow(14),
+     });
+     await taskService.createTask(marawan.id, {
+          project_id: project1.id,
+          parent_milestone_id: milestone1.id,
+          parent_task_id: task1.id,
+          assigned_to: marawan.id,
+          title: "Homepage wireframe",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
+     await taskService.createTask(marawan.id, {
+          project_id: project1.id,
+          parent_milestone_id: milestone1.id,
+          parent_task_id: task1.id,
+          assigned_to: marawan.id,
+          title: "Dashboard wireframe",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
 
-  console.log("  Creating tasks...");
-  const task1 = await insertTask(marawan, project1.id, milestone1.id, "Create wireframes", {
-    description: "Design wireframes for all pages",
-    status: "TODO",
-    priority: 2,
-  });
+     const task2 = await taskService.createTask(marawan.id, {
+          project_id: project1.id,
+          parent_milestone_id: milestone1.id,
+          assigned_to: marawan.id,
+          title: "Design system tokens",
+          status: TaskStatus.IN_PROGRESS,
+          priority: 3,
+          due_date: daysFromNow(14),
+     });
+     await taskService.createTask(marawan.id, {
+          project_id: project1.id,
+          parent_milestone_id: milestone1.id,
+          parent_task_id: task2.id,
+          assigned_to: marawan.id,
+          title: "Define color palette",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
 
-  await createSubtask(marawan, project1.id, milestone1.id, task1.id, "Homepage wireframe");
-  await createSubtask(marawan, project1.id, milestone1.id, task1.id, "Dashboard wireframe");
+     // --- Project 2: Marawan is COLLABORATOR ---
+     const project2 = await projectService.createProject(owner.id, {
+          name: "Mobile App MVP",
+          due_date: daysFromNow(45),
+     });
+     await addMemberWithPermissions(
+          project2.id,
+          marawan.id,
+          ProjectRole.COLLABORATOR,
+     );
+     const milestone2 = await milestoneService.createMilestone(owner.id, {
+          project_id: project2.id,
+          title: "Planning",
+          due_date: daysFromNow(25),
+     });
+     const task3 = await taskService.createTask(owner.id, {
+          project_id: project2.id,
+          parent_milestone_id: milestone2.id,
+          assigned_to: marawan.id,
+          title: "Define feature list",
+          status: TaskStatus.TODO,
+          priority: 3,
+          due_date: daysFromNow(14),
+     });
+     await taskService.createTask(owner.id, {
+          project_id: project2.id,
+          parent_milestone_id: milestone2.id,
+          parent_task_id: task3.id,
+          assigned_to: owner.id,
+          title: "Research competitor apps",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
+     await taskService.createTask(owner.id, {
+          project_id: project2.id,
+          parent_milestone_id: milestone2.id,
+          parent_task_id: task3.id,
+          assigned_to: owner.id,
+          title: "Write PRD document",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
 
-  const task2 = await insertTask(marawan, project1.id, milestone1.id, "Design system tokens", {
-    status: "IN_PROGRESS",
-    priority: 3,
-  });
+     // --- Project 3: Marawan is MANAGER ---
+     const project3 = await projectService.createProject(owner.id, {
+          name: "API Integration",
+          due_date: daysFromNow(30),
+     });
+     await addMemberWithPermissions(
+          project3.id,
+          marawan.id,
+          ProjectRole.MANAGER,
+     );
+     const milestone3 = await milestoneService.createMilestone(owner.id, {
+          project_id: project3.id,
+          title: "Backend Setup",
+          due_date: daysFromNow(20),
+     });
+     const task4 = await taskService.createTask(marawan.id, {
+          project_id: project3.id,
+          parent_milestone_id: milestone3.id,
+          assigned_to: marawan.id,
+          title: "Set up REST endpoints",
+          status: TaskStatus.UNDER_REVIEW,
+          priority: 2,
+          due_date: daysFromNow(14),
+     });
+     await taskService.createTask(marawan.id, {
+          project_id: project3.id,
+          parent_milestone_id: milestone3.id,
+          parent_task_id: task4.id,
+          assigned_to: marawan.id,
+          title: "Auth endpoints",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
+     await taskService.createTask(marawan.id, {
+          project_id: project3.id,
+          parent_milestone_id: milestone3.id,
+          parent_task_id: task4.id,
+          assigned_to: marawan.id,
+          title: "CRUD endpoints",
+          status: TaskStatus.TODO,
+          priority: 0,
+          due_date: daysFromNow(7),
+     });
 
-  await createSubtask(marawan, project1.id, milestone1.id, task2.id, "Define color palette");
+     // --- Private Tasks for Marawan ---
+     const personalGroup = await personalTaskService.createMyTaskGroup(
+          marawan.id,
+          "Personal",
+     );
+     const workGroup = await personalTaskService.createMyTaskGroup(
+          marawan.id,
+          "Work",
+     );
 
-  // --- Project 2: Marawan is COLLABORATOR (created by owner) ---
-  console.log("\nCreating project: Mobile App MVP (owner creates, Marawan joins)...");
-  const { data: project2 } = await createProjectAs(owner, "Mobile App MVP");
-  if (!project2) throw new Error("Failed to create project 2");
+     await personalTaskService.createMyTask(marawan.id, {
+          group_id: personalGroup.id,
+          name: "Buy groceries",
+          description: "Milk, eggs, bread, coffee",
+          priority: 1,
+          due_date: daysFromNow(14),
+     });
+     await personalTaskService.createMyTask(marawan.id, {
+          group_id: personalGroup.id,
+          name: "Gym session",
+          priority: 0,
+          due_date: daysFromNow(14),
+     });
+     await personalTaskService.createMyTask(marawan.id, {
+          group_id: personalGroup.id,
+          name: "Read documentation",
+          description: "Finish reading the Better Auth & Prisma docs",
+          priority: 2,
+          due_date: daysFromNow(14),
+     });
+     await personalTaskService.createMyTask(marawan.id, {
+          group_id: workGroup.id,
+          name: "Review PR #42",
+          priority: 2,
+          due_date: daysFromNow(2),
+     });
+     await personalTaskService.createMyTask(marawan.id, {
+          group_id: workGroup.id,
+          name: "Update deployment docs",
+          priority: 1,
+          due_date: daysFromNow(14),
+     });
 
-  await addMemberToProject(project2.id, marawan.id, "COLLABORATOR");
-  console.log("  Added Marawan as COLLABORATOR");
-
-  const { data: milestone2 } = await createMilestoneAs(owner, project2.id, "Planning");
-  if (!milestone2) throw new Error("Failed to create milestone 2");
-
-  console.log("  Creating tasks...");
-  const task3 = await insertTask(owner, project2.id, milestone2.id, "Define feature list", {
-    assigned_to: marawan.id,
-    status: "TODO",
-    priority: 3,
-  });
-
-  await createSubtask(owner, project2.id, milestone2.id, task3.id, "Research competitor apps");
-  await createSubtask(owner, project2.id, milestone2.id, task3.id, "Write PRD document");
-
-  // --- Project 3: Marawan is MANAGER ---
-  console.log("\nCreating project: API Integration (owner creates, Marawan as manager)...");
-  const { data: project3 } = await createProjectAs(owner, "API Integration");
-  if (!project3) throw new Error("Failed to create project 3");
-
-  await addMemberToProject(project3.id, marawan.id, "MANAGER");
-  console.log("  Added Marawan as MANAGER");
-
-  const { data: milestone3 } = await createMilestoneAs(owner, project3.id, "Backend Setup");
-  if (!milestone3) throw new Error("Failed to create milestone 3");
-
-  console.log("  Creating tasks...");
-  const task4 = await insertTask(marawan, project3.id, milestone3.id, "Set up REST endpoints", {
-    status: "UNDER_REVIEW",
-    priority: 2,
-  });
-
-  await createSubtask(marawan, project3.id, milestone3.id, task4.id, "Auth endpoints");
-  await createSubtask(marawan, project3.id, milestone3.id, task4.id, "CRUD endpoints");
-
-  // --- Private Tasks for Marawan ---
-  console.log("\nCreating private tasks for Marawan...");
-  const personalGroup = await createMyTaskGroup(marawan, "Personal");
-  const workGroup = await createMyTaskGroup(marawan, "Work");
-
-  console.log("  Creating private tasks...");
-  await createMyTask(marawan, personalGroup.id, "Buy groceries", {
-    priority: 1,
-    description: "Milk, eggs, bread, coffee",
-  });
-  await createMyTask(marawan, personalGroup.id, "Gym session", {
-    priority: 0,
-  });
-  await createMyTask(marawan, personalGroup.id, "Read documentation", {
-    priority: 2,
-    description: "Finish reading the Supabase RLS docs",
-  });
-
-  await createMyTask(marawan, workGroup.id, "Review PR #42", {
-    priority: 2,
-    due_date: daysFromNow(2).toISOString(),
-  });
-  await createMyTask(marawan, workGroup.id, "Update deployment docs", {
-    priority: 1,
-  });
-
-  console.log("\n--- Seed complete ---");
-  console.log("  Users: Marawan Walied (marawan@example.com), Alice Owner (owner@example.com)");
-  console.log("  Projects: 3 (Website Redesign [owner], Mobile App MVP [collaborator], API Integration [manager])");
-  console.log("  Project tasks: 4 (with 7 subtasks)");
-  console.log("  Private tasks: 5 (across 2 groups)");
-  console.log("  Password for all users: password123");
+     console.log("--- Seed complete ---");
+     console.log("  Users: marawan@example.com, owner@example.com (password: password123)");
 }
 
-main().catch((err) => {
-  console.error("Seed failed:", err);
-  process.exit(1);
-});
+main()
+     .catch((err) => {
+          console.error("Seed failed:", err);
+          process.exit(1);
+     })
+     .finally(async () => {
+          await prisma.$disconnect();
+     });

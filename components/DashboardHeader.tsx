@@ -1,17 +1,11 @@
+import { getCurrentUser } from "@/lib/auth/session";
 import { profileService } from "@/lib/features/profiles";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 import { NavUser } from "./nav-user";
 import { NotificationDropdown } from "./notification-dropdown";
 import { SidebarTrigger } from "./ui/sidebar";
 
 export default async function DashboardHeader() {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      const profile = user
           ? await profileService.getProfileById(user.id)
@@ -19,15 +13,12 @@ export default async function DashboardHeader() {
 
      const fullName =
           profile?.full_name ??
-          (user?.user_metadata?.full_name as string | undefined) ??
+          user?.name ??
           user?.email?.split("@")[0] ??
           "User";
 
      const email = profile?.email ?? user?.email ?? "";
-     const avatarUrl =
-          profile?.avatar_url ??
-          (user?.user_metadata?.avatar_url as string | undefined) ??
-          "";
+     const avatarUrl = profile?.avatar_url ?? user?.image ?? "";
 
      const userData = {
           id: user?.id,

@@ -1,10 +1,9 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/auth/session";
 import { projectService } from "@/lib/features/projects";
 import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
 import { z } from "zod";
 
 const CreateProjectSchema = z.object({
@@ -52,11 +51,7 @@ const UpdateMemberInfoSchema = z.object({
 });
 
 export async function getProjects(): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -75,11 +70,7 @@ export async function getProjects(): Promise<ApiResponse> {
 export async function getProjectDetails(
      projectId: string,
 ): Promise<ApiResponse> {
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -113,11 +104,7 @@ export async function createProject(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -152,12 +139,7 @@ export async function updateProject(
      }
 
      const { id, ...updateData } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -192,12 +174,7 @@ export async function deleteProject(
      }
 
      const { id } = validation.data;
-
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {
@@ -231,11 +208,7 @@ export async function updateMemberInfo(
           };
      }
 
-     const cookieStore = await cookies();
-     const supabase = createClient(cookieStore);
-     const {
-          data: { user },
-     } = await supabase.auth.getUser();
+     const user = await getCurrentUser();
 
      if (!user) {
           return {

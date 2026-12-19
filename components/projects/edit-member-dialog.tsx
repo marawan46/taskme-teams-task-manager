@@ -11,10 +11,7 @@ import { ModalWrapper } from "@/components/modal-wrapper";
 import { PencilIcon } from "lucide-react";
 import { Can } from "@casl/react";
 import { updateMemberInfo } from "@/lib/actions/projects";
-import type { ApiResponse } from "@/types/index.types";
-import type { Database } from "@/types/database.types";
-
-type ProjectRole = Database["public"]["Enums"]["project_role"];
+import type { ApiResponse, ProjectRole } from "@/types/index.types";
 
 interface EditMemberInfo {
 	user_id: string;
