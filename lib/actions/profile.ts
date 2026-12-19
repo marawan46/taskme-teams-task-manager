@@ -1,10 +1,11 @@
 "use server";
 
+import { profileService } from "@/lib/features/profiles";
+import type { ApiResponse } from "@/types/index.types";
+import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { createClient } from "@/utils/supabase/server";
-import type { ApiResponse } from "@/types/index.types";
 
 const UpdateProfileSchema = z.object({
      full_name: z
@@ -38,7 +39,8 @@ export async function updateProfile(
                data: null,
                error: {
                     code: 400,
-                    message: validation.error.issues[0]?.message ?? "Invalid input",
+                    message:
+                         validation.error.issues[0]?.message ?? "Invalid input",
                },
           };
      }
@@ -62,44 +64,41 @@ export async function updateProfile(
           };
      }
 
-     // 1. Update public.profiles table (RLS enforces auth.uid() = id)
-     const { data, error } = await supabase
-          .from("profiles")
-          .update({
+     try {
+          const data = await profileService.updateProfile(user.id, {
                full_name,
                avatar_url: avatar_url || null,
-          })
-          .eq("id", user.id)
-          .select()
-          .single();
+          });
 
-     if (error) {
+          // Keep auth.users metadata in sync
+          await supabase.auth.updateUser({
+               data: {
+                    full_name,
+                    avatar_url: avatar_url || null,
+               },
+          });
+
+          revalidatePath("/profile");
+          revalidatePath("/", "layout");
+
+          return {
+               status: "success",
+               data,
+               error: null,
+          };
+     } catch (err) {
           return {
                status: "error",
                data: null,
                error: {
                     code: 400,
-                    message: error.message,
+                    message:
+                         err instanceof Error
+                              ? err.message
+                              : "Failed to update profile",
                },
           };
      }
-
-     // 2. Also keep auth.users metadata in sync
-     await supabase.auth.updateUser({
-          data: {
-               full_name,
-               avatar_url: avatar_url || null,
-          },
-     });
-
-     revalidatePath("/profile");
-     revalidatePath("/", "layout");
-
-     return {
-          status: "success",
-          data,
-          error: null,
-     };
 }
 
 export async function updatePassword(
@@ -113,7 +112,8 @@ export async function updatePassword(
                data: null,
                error: {
                     code: 400,
-                    message: validation.error.issues[0]?.message ?? "Invalid input",
+                    message:
+                         validation.error.issues[0]?.message ?? "Invalid input",
                },
           };
      }

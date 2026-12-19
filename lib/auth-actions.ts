@@ -1,30 +1,26 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-
+import { profilesRepository } from "@/lib/features/profiles";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
 export type FormState = {
-  error: string | null
-  success: boolean
-}
+     error: string | null;
+     success: boolean;
+};
 
 export async function login(prevState: FormState, formData: FormData) {
      const cookieStore = await cookies();
-
      const supabase = createClient(cookieStore);
-     // console.log("FormData: ",formData);
-     
-     // type-casting here for convenience
-     // in practice, you should validate your inputs
+
      const data = {
           email: formData.get("email") as string,
           password: formData.get("password") as string,
      };
 
-     const { error } = await supabase.auth.signInWithPassword(data);
+     const { data: authData, error } =
+          await supabase.auth.signInWithPassword(data);
 
      if (error) {
           return {
@@ -33,33 +29,49 @@ export async function login(prevState: FormState, formData: FormData) {
           };
      }
 
+     if (authData.user) {
+          await profilesRepository.ensureExists({
+               id: authData.user.id,
+               email: authData.user.email,
+               full_name:
+                    (authData.user.user_metadata?.full_name as
+                         | string
+                         | undefined) ?? null,
+               avatar_url:
+                    (authData.user.user_metadata?.avatar_url as
+                         | string
+                         | undefined) ?? null,
+          });
+     }
+
      return {
           error: null,
           success: true,
      };
 }
 
-export async function signup(prevState: FormState,formData: FormData) {
+export async function signup(prevState: FormState, formData: FormData) {
      const cookieStore = await cookies();
-
      const supabase = createClient(cookieStore);
      await new Promise((resolve) => setTimeout(resolve, 2000)); // Simulate a delay of 2 seconds
-     // type-casting here for convenience
-     // in practice, you should validate your inputs
+
      const firstName = formData.get("first-name") as string;
      const lastName = formData.get("last-name") as string;
+     const fullName = `${firstName} ${lastName}`;
+     const email = formData.get("email") as string;
+
      const data = {
-          email: formData.get("email") as string,
+          email,
           password: formData.get("password") as string,
           options: {
                data: {
-                    full_name: `${firstName + " " + lastName}`,
-                    email: formData.get("email") as string,
+                    full_name: fullName,
+                    email,
                },
           },
      };
 
-     const { error } = await supabase.auth.signUp(data);
+     const { data: authData, error } = await supabase.auth.signUp(data);
 
      if (error) {
           return {
@@ -67,16 +79,24 @@ export async function signup(prevState: FormState,formData: FormData) {
                success: false,
           };
      }
+
+     if (authData.user) {
+          await profilesRepository.ensureExists({
+               id: authData.user.id,
+               email: authData.user.email ?? email,
+               full_name: fullName,
+               avatar_url: null,
+          });
+     }
+
      return {
           error: null,
           success: true,
      };
-
 }
 
 export async function signout() {
      const cookieStore = await cookies();
-
      const supabase = createClient(cookieStore);
      const { error } = await supabase.auth.signOut();
      if (error) {
@@ -89,7 +109,6 @@ export async function signout() {
 
 export async function signInWithGoogle() {
      const cookieStore = await cookies();
-
      const supabase = createClient(cookieStore);
      const { data, error } = await supabase.auth.signInWithOAuth({
           provider: "google",

@@ -1,5 +1,7 @@
 "use server";
 
+import { taskService } from "@/lib/features/tasks";
+import { executeServiceAction } from "@/lib/shared/errors";
 import { ApiResponse } from "@/types/index.types";
 import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
@@ -56,12 +58,12 @@ const UpdateTaskSchema = z.object({
 
 const DeleteTaskSchema = z.object({
      id: z.uuid("Invalid task ID"),
- });
+});
 
 const TransitionTaskSchema = z.object({
      id: z.uuid("Invalid task ID"),
      status: z.enum(["TODO", "IN_PROGRESS", "UNDER_REVIEW", "DONE"]),
- });
+});
 
 export async function createTask(
      input: z.infer<typeof CreateTaskSchema>,
@@ -79,21 +81,8 @@ export async function createTask(
           };
      }
 
-     const {
-          project_id,
-          parent_milestone_id,
-          parent_task_id,
-          title,
-          description,
-          assigned_to,
-          due_date,
-          priority,
-          status,
-     } = validation.data;
-
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -109,39 +98,9 @@ export async function createTask(
           };
      }
 
-     const { data, error } = await supabase
-          .from("tasks")
-          .insert({
-               project_id,
-               parent_milestone_id,
-               ...(parent_task_id && { parent_task_id }),
-               title,
-               description: description || null,
-               assigned_to,
-               created_by: user.id,
-               due_date: due_date.toISOString(),
-               priority,
-               status,
-          })
-          .select()
-          .single();
-
-     if (error) {
-          return {
-               status: "error",
-               data: null,
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          taskService.createTask(user.id, validation.data),
+     );
 }
 
 export async function updateTask(
@@ -164,7 +123,6 @@ export async function updateTask(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -180,49 +138,9 @@ export async function updateTask(
           };
      }
 
-     const { data, error } = await supabase
-          .from("tasks")
-          .update({
-               ...(updateData.title !== undefined && {
-                    title: updateData.title,
-               }),
-               ...(updateData.description !== undefined && {
-                    description: updateData.description,
-               }),
-               ...(updateData.assigned_to !== undefined && {
-                    assigned_to: updateData.assigned_to,
-               }),
-               ...(updateData.due_date !== undefined && {
-                    due_date: updateData.due_date.toISOString(),
-               }),
-               ...(updateData.priority !== undefined && {
-                    priority: updateData.priority,
-               }),
-               ...(updateData.status !== undefined && {
-                    status: updateData.status,
-               }),
-               updated_at: new Date().toISOString(),
-          })
-          .eq("id", id)
-          .select()
-          .single();
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          error: null,
-          status: "success",
-          data,
-     };
+     return executeServiceAction(() =>
+          taskService.updateTask(user.id, id, updateData),
+     );
 }
 
 export async function transitionTask(
@@ -245,7 +163,6 @@ export async function transitionTask(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -261,27 +178,9 @@ export async function transitionTask(
           };
      }
 
-     const { data, error } = await supabase.rpc("update_task_status", {
-          p_task_id: id,
-          p_status: status,
-     });
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          status: "success",
-          data,
-          error: null,
-     };
+     return executeServiceAction(() =>
+          taskService.transitionTask(user.id, id, status),
+     );
 }
 
 export async function deleteTask(
@@ -304,7 +203,6 @@ export async function deleteTask(
 
      const cookieStore = await cookies();
      const supabase = createClient(cookieStore);
-
      const {
           data: { user },
      } = await supabase.auth.getUser();
@@ -320,22 +218,5 @@ export async function deleteTask(
           };
      }
 
-     const { error } = await supabase.from("tasks").delete().eq("id", id);
-
-     if (error) {
-          return {
-               data: null,
-               status: "error",
-               error: {
-                    code: 400,
-                    message: error.message,
-               },
-          };
-     }
-
-     return {
-          status: "success",
-          data: null,
-          error: null,
-     };
+     return executeServiceAction(() => taskService.deleteTask(user.id, id));
 }
